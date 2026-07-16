@@ -1,0 +1,18 @@
+id: "04_pedestrian_crossing"
+name: "Pedestrian Crossing"
+description: >
+  A pedestrian steps into the ego lane ahead. The system must yield / brake to
+  avoid the vulnerable road user.
+region: generic
+road: { type: urban, num_lanes: 2, lane_width: 3.5, length: 1500.0, speed_limit: 14.0 }
+ego: { x: 0.0, lane: 0, speed: 12.0, target_speed: 14.0, time_gap: 1.8, automation: l3_conditional }
+participants: []
+environment: { weather: clear, lighting: day, traffic_density: 0.2, profile: disciplined }
+triggers:
+  - time: 3.0
+    action: pedestrian_cross
+    params: { id: ped_1, distance: 28.0, speed: 1.6 }
+    description: "Pedestrian enters roadway"
+pass_criteria: { max_collisions: 0, min_ttc: 0.8 }
+max_duration_s: 20.0
+expected_behaviour: "Yield to pedestrian, brake, resume when clear."

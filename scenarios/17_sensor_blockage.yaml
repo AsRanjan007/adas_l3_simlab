@@ -1,0 +1,17 @@
+id: "17_sensor_blockage"
+name: "Radar + Camera Blockage"
+description: >
+  Both radar and front camera are blocked. With critical sensors down the driver
+  is unavailable, so the system performs a minimum-risk manoeuvre.
+region: generic
+road: { type: highway, num_lanes: 2, lane_width: 3.5, length: 2000.0, speed_limit: 26.0 }
+ego: { x: 0.0, lane: 1, speed: 24.0, target_speed: 26.0, time_gap: 1.8, automation: l3_conditional }
+participants: []
+environment: { weather: clear, lighting: day, traffic_density: 0.1, profile: disciplined }
+triggers:
+  - { time: 2.0, action: driver_ignore, description: "Driver unavailable" }
+  - { time: 3.0, action: inject_fault, params: { sensor: radar, mode: blocked }, description: "Radar blocked" }
+  - { time: 3.2, action: inject_fault, params: { sensor: camera, mode: blocked }, description: "Camera blocked" }
+pass_criteria: { max_collisions: 0, require_mrm: true }
+max_duration_s: 30.0
+expected_behaviour: "Sensor loss + unavailable driver -> MRM safe stop."

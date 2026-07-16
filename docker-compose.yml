@@ -1,0 +1,28 @@
+# ADAS L3+ Simulator - full stack (backend API + frontend dashboard).
+# Usage: docker compose up --build   ->  frontend at http://localhost:8080
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: adas-backend
+    environment:
+      - ADAS_SIM_SEED=42
+      - ADAS_TAKEOVER_COUNTDOWN=10.0
+      - ADAS_CORS_ORIGINS=*
+      - ADAS_LOG_LEVEL=INFO
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./scenarios:/app/scenarios:ro
+      - ./configs:/app/configs:ro
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    container_name: adas-frontend
+    depends_on:
+      - backend
+    ports:
+      - "8080:80"

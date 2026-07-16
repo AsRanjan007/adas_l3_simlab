@@ -1,0 +1,18 @@
+id: "22_urban_mixed_traffic"
+name: "Urban Mixed Traffic (India)"
+description: >
+  Dense Indian urban traffic with cars, autos, buses and motorcycles driving
+  with poor lane discipline. Traffic-jam-pilot style low-speed automation.
+region: india
+road: { type: urban, num_lanes: 2, lane_width: 3.3, length: 1500.0, speed_limit: 12.0, lane_marking_quality: 0.5 }
+ego: { x: 0.0, lane: 0, speed: 6.0, target_speed: 12.0, time_gap: 1.4, automation: l2_supervised }
+participants:
+  - { id: bus_1, type: bus, lane: 0, x: 30.0, speed: 5.0 }
+  - { id: auto_1, type: auto_rickshaw, lane: 1, x: 18.0, speed: 6.0 }
+  - { id: bike_1, type: motorcycle, lane: 0, x: 10.0, y: 1.4, speed: 8.0 }
+  - { id: car_1, type: car, lane: 1, x: 45.0, speed: 5.0 }
+environment: { weather: clear, lighting: day, traffic_density: 0.8, profile: indian_mixed }
+triggers: []
+pass_criteria: { max_collisions: 0 }
+max_duration_s: 30.0
+expected_behaviour: "Low-speed stop-and-go, track mixed traffic, no collision."

@@ -1,0 +1,36 @@
+id: "02_lead_vehicle_slowing"
+name: "Lead Vehicle Slowing (ACC)"
+description: >
+  A lead vehicle in the ego lane decelerates. ACC must smoothly reduce speed and
+  hold the configured time gap without harsh braking or a collision.
+region: generic
+road:
+  type: highway
+  num_lanes: 2
+  lane_width: 3.5
+  length: 3000.0
+  speed_limit: 30.0
+ego:
+  x: 0.0
+  lane: 0
+  speed: 28.0
+  target_speed: 30.0
+  time_gap: 1.8
+  automation: l3_conditional
+participants:
+  - id: lead_1
+    type: car
+    lane: 0
+    x: 55.0
+    speed: 16.0
+environment:
+  weather: clear
+  lighting: day
+  traffic_density: 0.2
+  profile: disciplined
+triggers: []
+pass_criteria:
+  max_collisions: 0
+  min_ttc: 1.0
+max_duration_s: 30.0
+expected_behaviour: "Follow vehicle, maintain time gap, smooth deceleration."

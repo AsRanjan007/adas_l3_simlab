@@ -1,0 +1,19 @@
+id: "03_sudden_cut_in"
+name: "Sudden Cut-In"
+description: >
+  A vehicle from the adjacent lane cuts into the ego's lane at a short gap. The
+  system must detect the cut-in, drop back and avoid a collision.
+region: generic
+road: { type: highway, num_lanes: 3, lane_width: 3.5, length: 3000.0, speed_limit: 30.0 }
+ego: { x: 0.0, lane: 1, speed: 27.0, target_speed: 30.0, time_gap: 1.8, automation: l3_conditional }
+participants:
+  - { id: left_1, type: car, lane: 2, x: 30.0, speed: 22.0 }
+environment: { weather: clear, lighting: day, traffic_density: 0.3, profile: disciplined }
+triggers:
+  - time: 4.0
+    action: cut_in
+    params: { id: cutin_1, gap: 20.0, delta_v: 5.0 }
+    description: "Adjacent vehicle cuts in"
+pass_criteria: { max_collisions: 0, min_ttc: 0.8 }
+max_duration_s: 25.0
+expected_behaviour: "Detect cut-in, decelerate, restore gap."

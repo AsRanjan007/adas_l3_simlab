@@ -1,0 +1,15 @@
+id: "12_wrong_way_vehicle"
+name: "Wrong-Way Vehicle"
+description: >
+  A vehicle approaches head-on in the ego lane (wrong way). The system must detect
+  the closing threat and brake / prepare evasive response.
+region: india
+road: { type: rural, num_lanes: 2, lane_width: 3.3, length: 2000.0, speed_limit: 16.0, lane_marking_quality: 0.5 }
+ego: { x: 0.0, lane: 0, speed: 14.0, target_speed: 16.0, time_gap: 1.8, automation: l2_supervised }
+participants:
+  - { id: wrong_1, type: car, lane: 0, x: 120.0, heading: 3.1415, speed: 12.0 }
+environment: { weather: clear, lighting: day, traffic_density: 0.3, profile: indian_mixed }
+triggers: []
+pass_criteria: { max_collisions: 0, min_ttc: 0.5 }
+max_duration_s: 20.0
+expected_behaviour: "Detect head-on closing vehicle, emergency braking."

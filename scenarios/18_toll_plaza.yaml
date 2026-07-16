@@ -1,0 +1,17 @@
+id: "18_toll_plaza"
+name: "Toll-Plaza Approach"
+description: >
+  Approaching a toll plaza (modelled as an ODD boundary). Highway pilot prepares
+  a fallback: takeover requested before the plaza; driver responds.
+region: india
+road: { type: expressway, num_lanes: 3, lane_width: 3.5, length: 1000.0, speed_limit: 28.0, odd_boundary_x: 600.0 }
+ego: { x: 0.0, lane: 1, speed: 26.0, target_speed: 28.0, time_gap: 1.8, automation: l3_conditional }
+participants:
+  - { id: lead_1, type: car, lane: 1, x: 130.0, speed: 26.0 }
+environment: { weather: clear, lighting: day, traffic_density: 0.3, profile: disciplined }
+triggers:
+  - { time: 5.0, action: odd_exit, description: "Toll plaza: automated zone ends" }
+  - { time: 7.5, action: driver_ack, description: "Driver takes over for toll" }
+pass_criteria: { max_collisions: 0, require_takeover_ack: true }
+max_duration_s: 25.0
+expected_behaviour: "ODD boundary at toll; takeover; driver acknowledges."

@@ -1,0 +1,44 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root { color-scheme: dark; }
+
+html, body, #root { height: 100%; margin: 0; }
+body {
+  background: radial-gradient(1200px 800px at 60% -10%, #14243c 0%, #070c14 60%);
+  color: #dbe6f5;
+  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Thin dark scrollbars to match the dashboard theme. */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: #1e2c42; border-radius: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+
+@layer components {
+  .card {
+    @apply bg-panel/80 border border-edge rounded-lg p-3 backdrop-blur-sm;
+  }
+  .card-title {
+    @apply text-[11px] uppercase tracking-wider text-muted font-semibold mb-2;
+  }
+  .row { @apply flex items-center justify-between text-sm py-0.5; }
+  .row .k { @apply text-muted; }
+  .row .v { @apply font-mono text-slate-100; }
+  .btn {
+    @apply px-2.5 py-1.5 rounded-md text-sm font-medium border border-edge
+           bg-panel2 hover:bg-edge transition-colors disabled:opacity-40
+           disabled:cursor-not-allowed;
+  }
+  .btn-accent { @apply bg-accent/20 border-accent/50 text-accent hover:bg-accent/30; }
+  .btn-danger { @apply bg-danger/20 border-danger/50 text-danger hover:bg-danger/30; }
+  .chip {
+    @apply text-[11px] font-semibold px-2 py-0.5 rounded-full border;
+  }
+  .select {
+    @apply w-full bg-panel2 border border-edge rounded-md px-2 py-1.5 text-sm
+           focus:outline-none focus:border-accent/60;
+  }
+}

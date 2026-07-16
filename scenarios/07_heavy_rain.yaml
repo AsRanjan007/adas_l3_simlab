@@ -1,0 +1,22 @@
+id: "07_heavy_rain"
+name: "Heavy Rain"
+description: >
+  Heavy rain reduces sensor confidence and lane-marking quality, pushing the
+  scene outside the ODD and prompting a takeover.
+region: generic
+road: { type: highway, num_lanes: 2, lane_width: 3.5, length: 3000.0, speed_limit: 28.0 }
+ego: { x: 0.0, lane: 0, speed: 25.0, target_speed: 28.0, time_gap: 2.0, automation: l3_conditional }
+participants:
+  - { id: lead_1, type: car, lane: 0, x: 120.0, speed: 26.0 }
+environment: { weather: clear, lighting: day, traffic_density: 0.2, profile: disciplined }
+triggers:
+  - time: 4.0
+    action: set_weather
+    params: { weather: heavy_rain }
+    description: "Heavy rain begins"
+  - time: 7.0
+    action: driver_ack
+    description: "Driver takes over"
+pass_criteria: { max_collisions: 0, require_takeover_ack: true }
+max_duration_s: 25.0
+expected_behaviour: "Weather pushes out of ODD; takeover; driver acknowledges."

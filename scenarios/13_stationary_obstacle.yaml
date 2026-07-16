@@ -1,0 +1,15 @@
+id: "13_stationary_obstacle"
+name: "Stationary Obstacle"
+description: >
+  A stalled vehicle / static obstacle sits in the ego lane. The system must brake
+  to a stop or handle it without collision.
+region: generic
+road: { type: highway, num_lanes: 2, lane_width: 3.5, length: 2000.0, speed_limit: 28.0 }
+ego: { x: 0.0, lane: 0, speed: 26.0, target_speed: 28.0, time_gap: 1.8, automation: l3_conditional }
+participants:
+  - { id: obstacle_1, type: static_obstacle, lane: 0, x: 150.0, speed: 0.0 }
+environment: { weather: clear, lighting: day, traffic_density: 0.1, profile: disciplined }
+triggers: []
+pass_criteria: { max_collisions: 0, min_ttc: 0.5 }
+max_duration_s: 20.0
+expected_behaviour: "Detect stationary obstacle, brake, stop safely."
