@@ -1,0 +1,15 @@
+id: "14_emergency_braking"
+name: "Automatic Emergency Braking"
+description: >
+  A lead vehicle brakes hard directly ahead. AEB must engage staged braking and
+  prevent a rear-end collision.
+region: generic
+road: { type: highway, num_lanes: 1, lane_width: 3.5, length: 2000.0, speed_limit: 28.0 }
+ego: { x: 0.0, lane: 0, speed: 27.0, target_speed: 28.0, time_gap: 1.6, automation: l3_conditional }
+participants:
+  - { id: lead_1, type: car, lane: 0, x: 40.0, speed: 8.0 }
+environment: { weather: clear, lighting: day, traffic_density: 0.1, profile: disciplined }
+triggers: []
+pass_criteria: { max_collisions: 0, min_ttc: 0.4 }
+max_duration_s: 15.0
+expected_behaviour: "AEB engages, avoids rear-end collision."

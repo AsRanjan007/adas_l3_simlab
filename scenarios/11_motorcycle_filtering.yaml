@@ -1,0 +1,17 @@
+id: "11_motorcycle_filtering"
+name: "Motorcycle Filtering (India)"
+description: >
+  Dense Indian mixed traffic where a motorcycle filters between lanes past the
+  ego. The system must track the two-wheeler and keep a safe gap.
+region: india
+road: { type: urban, num_lanes: 2, lane_width: 3.3, length: 1500.0, speed_limit: 14.0, lane_marking_quality: 0.6 }
+ego: { x: 0.0, lane: 0, speed: 10.0, target_speed: 14.0, time_gap: 1.5, automation: l2_supervised }
+participants:
+  - { id: bike_1, type: motorcycle, lane: 0, x: 12.0, y: 1.6, speed: 12.0 }
+  - { id: auto_1, type: auto_rickshaw, lane: 1, x: 25.0, speed: 9.0 }
+  - { id: car_1, type: car, lane: 1, x: 8.0, speed: 11.0 }
+environment: { weather: clear, lighting: day, traffic_density: 0.7, profile: indian_mixed }
+triggers: []
+pass_criteria: { max_collisions: 0 }
+max_duration_s: 25.0
+expected_behaviour: "Track filtering motorcycle, maintain gap, no collision."

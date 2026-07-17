@@ -1,0 +1,48 @@
+# ADAS L3+ Simulator - default configuration
+# Override by pointing ADAS_CONFIG at a copy of this file, or via env vars
+# (e.g. ADAS_SIM_DT, ADAS_SIM_SEED, ADAS_TAKEOVER_COUNTDOWN).
+
+sim:
+  dt: 0.05                 # simulation step (s) -> 20 Hz
+  real_time_factor: 1.0    # 1.0 = real time, >1 = faster
+  max_duration_s: 120.0
+  seed: 42
+  deterministic: true
+
+vehicle:
+  wheelbase: 2.7
+  mass: 1500.0
+  length: 4.5
+  width: 1.8
+  max_steer: 0.6
+  max_steer_rate: 0.8
+  max_acceleration: 3.0
+  max_braking: 8.0
+  max_jerk: 5.0
+  reaction_delay: 0.2
+
+acc:
+  default_target_speed: 27.0
+  default_time_gap: 1.8
+  min_gap: 5.0
+
+aeb:
+  warn_ttc: 2.6
+  partial_ttc: 1.8
+  full_ttc: 1.1
+
+safety:
+  min_ttc: 1.0
+  near_miss_distance: 2.0
+  module_timeout_s: 0.5
+
+takeover:
+  countdown_s: 10.0        # configurable takeover budget
+  prepare_lead_s: 3.0
+  escalate_at_s: 4.0
+
+odd:
+  max_speed: 35.0
+  min_lane_marking_quality: 0.45
+  min_localization_confidence: 0.45
+  boundary_warn_distance: 150.0

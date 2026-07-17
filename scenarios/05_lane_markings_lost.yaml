@@ -1,0 +1,21 @@
+id: "05_lane_markings_lost"
+name: "Lane Markings Lost"
+description: >
+  Lane markings disappear. Lane-keeping confidence and ODD degrade; the system
+  must issue a takeover request (markings unavailable).
+region: generic
+road: { type: highway, num_lanes: 2, lane_width: 3.5, length: 3000.0, speed_limit: 28.0, lane_marking_quality: 1.0 }
+ego: { x: 0.0, lane: 0, speed: 26.0, target_speed: 28.0, time_gap: 1.8, automation: l3_conditional }
+participants:
+  - { id: lead_1, type: car, lane: 0, x: 100.0, speed: 27.0 }
+environment: { weather: clear, lighting: day, traffic_density: 0.2, profile: disciplined }
+triggers:
+  - time: 4.0
+    action: lose_lane_markings
+    description: "Lane markings end"
+  - time: 6.0
+    action: driver_ack
+    description: "Attentive driver takes over"
+pass_criteria: { max_collisions: 0, require_takeover_ack: true }
+max_duration_s: 25.0
+expected_behaviour: "Takeover requested for lost markings; driver acknowledges."

@@ -1,0 +1,25 @@
+id: "09_driver_ignores_takeover"
+name: "Driver Ignores Takeover"
+description: >
+  ODD ends and a takeover is requested but the driver does not respond. After the
+  countdown, warnings escalate and the vehicle begins a minimum-risk manoeuvre.
+region: generic
+road: { type: highway, num_lanes: 2, lane_width: 3.5, length: 1200.0, speed_limit: 28.0, odd_boundary_x: 700.0 }
+ego: { x: 0.0, lane: 1, speed: 26.0, target_speed: 28.0, time_gap: 1.8, automation: l3_conditional }
+participants:
+  - { id: lead_1, type: car, lane: 1, x: 140.0, speed: 27.0 }
+environment: { weather: clear, lighting: day, traffic_density: 0.2, profile: disciplined }
+triggers:
+  - time: 3.0
+    action: driver_distracted
+    params: { level: 0.9, phone: true }
+    description: "Driver distracted (phone)"
+  - time: 5.0
+    action: odd_exit
+    description: "ODD boundary reached"
+  - time: 5.1
+    action: driver_ignore
+    description: "Driver does not respond"
+pass_criteria: { max_collisions: 0, require_mrm: true }
+max_duration_s: 30.0
+expected_behaviour: "Takeover ignored -> escalate -> MRM safe stop."
