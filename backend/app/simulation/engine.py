@@ -471,6 +471,11 @@ class SimulationEngine:
                 # Crossing pedestrian/cyclist: move laterally across the road.
                 vy = npc.velocity if npc.velocity > 0 else 1.5
                 new_y = npc.y + vy * math.sin(npc.heading if npc.heading else math.pi / 2) * dt
+                # Keep the VRU near the carriageway (stop at the far shoulder)
+                # instead of walking off to infinity — keeps it in view and is
+                # more realistic once it has cleared the road.
+                limit = self.road.total_width() / 2.0 + 1.5
+                new_y = max(-limit, min(limit, new_y))
                 new = npc.model_copy(update=dict(y=new_y))
                 updated.append(new)
             elif npc.type in (ObjectType.PEDESTRIAN,) and npc.velocity < 0.1:
@@ -754,6 +759,29 @@ class SimulationEngine:
             self._log("fault", "Localization failure injected", SafetyLevel.WARNING)
         elif action == "set_target_speed":
             self.target_speed = float(params.get("value", self.target_speed))
+        # --- Recovery actions (used by event-duration auto-recovery) ---
+        elif action == "clear_fault":
+            sensor = params.get("sensor")
+            sensor_type = SENSOR_NAME_MAP.get(str(sensor).lower()) if sensor else None
+            if sensor_type is None:
+                self.sensors.clear_failures()
+            elif sensor_type in self.sensors._by_type:
+                self.sensors._by_type[sensor_type].clear_failure()
+            else:  # GNSS / IMU
+                self.sensors.gnss_imu.clear_failure()
+            self._log("recovery", f"Sensor recovered: {sensor or 'all'}", SafetyLevel.INFO)
+        elif action == "restore_lane_markings":
+            self._lane_markings_lost = False
+            self._log("recovery", "Lane markings restored", SafetyLevel.INFO)
+        elif action == "clear_weather":
+            self.set_weather(Weather.CLEAR)
+            self._log("recovery", "Weather cleared", SafetyLevel.INFO)
+        elif action == "driver_attentive":
+            self.driver.reset()
+            self._log("recovery", "Driver attentive again", SafetyLevel.INFO)
+        elif action == "restore_odd":
+            self._forced_odd = None
+            self._log("recovery", "ODD restored", SafetyLevel.INFO)
         else:
             self._push(f"Unknown action: {action}")
         if description:

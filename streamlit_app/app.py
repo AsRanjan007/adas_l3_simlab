@@ -14,6 +14,7 @@ Run:  streamlit run streamlit_app/app.py
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 
@@ -34,23 +35,25 @@ SCENARIO_DIR = os.environ.get(
     "ADAS_SCENARIO_DIR", os.path.normpath(os.path.join(_HERE, "..", "scenarios"))
 )
 
-# Catalogue and available event types (label -> action + default params).
-EVENTS: dict[str, tuple[str, dict]] = {
-    "Sudden cut-in": ("cut_in", {"gap": 16, "delta_v": 6}),
-    "Pedestrian crossing": ("pedestrian_cross", {"distance": 32}),
-    "Ambulance approaching": ("emergency_vehicle", {}),
-    "Heavy rain": ("set_weather", {"weather": "heavy_rain"}),
-    "Fog": ("set_weather", {"weather": "fog"}),
-    "Lose lane markings": ("lose_lane_markings", {}),
-    "ODD exit / boundary": ("odd_exit", {}),
-    "Driver ignores": ("driver_ignore", {}),
-    "Driver distracted": ("driver_distracted", {"level": 0.9, "phone": True}),
-    "Camera blocked": ("inject_fault", {"sensor": "camera", "mode": "blocked"}),
-    "Radar failure": ("inject_fault", {"sensor": "radar", "mode": "failed"}),
-    "LiDAR degraded": ("inject_fault", {"sensor": "lidar", "mode": "degraded"}),
-    "Localization failure": ("localization_failure", {}),
-    "Lane change left": ("request_lane_change", {"direction": "left"}),
-    "Lane change right": ("request_lane_change", {"direction": "right"}),
+# Available event types (label -> action + default params). Events whose effect
+# persists (weather, faults, lane loss, ODD exit, driver state) support a
+# duration; the replay engine auto-schedules a matching recovery action.
+EVENTS: dict[str, tuple[str, dict, bool]] = {
+    "Sudden cut-in": ("cut_in", {"gap": 16, "delta_v": 6}, False),
+    "Pedestrian crossing": ("pedestrian_cross", {"distance": 32}, False),
+    "Ambulance approaching": ("emergency_vehicle", {}, False),
+    "Heavy rain": ("set_weather", {"weather": "heavy_rain"}, True),
+    "Fog": ("set_weather", {"weather": "fog"}, True),
+    "Lose lane markings": ("lose_lane_markings", {}, True),
+    "ODD exit / boundary": ("odd_exit", {}, True),
+    "Driver ignores": ("driver_ignore", {}, True),
+    "Driver distracted": ("driver_distracted", {"level": 0.9, "phone": True}, True),
+    "Camera blocked": ("inject_fault", {"sensor": "camera", "mode": "blocked"}, True),
+    "Radar failure": ("inject_fault", {"sensor": "radar", "mode": "failed"}, True),
+    "LiDAR degraded": ("inject_fault", {"sensor": "lidar", "mode": "degraded"}, True),
+    "Localization failure": ("localization_failure", {}, True),
+    "Lane change left": ("request_lane_change", {"direction": "left"}, False),
+    "Lane change right": ("request_lane_change", {"direction": "right"}, False),
 }
 
 
@@ -66,23 +69,25 @@ scenarios = catalogue.list()
 ids = [s["id"] for s in scenarios]
 names = {s["id"]: s["name"] for s in scenarios}
 
-if "timeline" not in st.session_state:
-    st.session_state.timeline = []  # list[dict(time, label, action, params)]
-if "result" not in st.session_state:
-    st.session_state.result = None
+st.session_state.setdefault("timeline", [])
+st.session_state.setdefault("result", None)
+st.session_state.setdefault("run_nonce", 0)  # forces the 3D component to reload
 
 
 def _run(scenario_id: str, automation: str, tgt_kmh: float, gap: float) -> None:
     scenario = catalogue.get(scenario_id)
     timeline = [
-        TimelineEvent(time=e["time"], action=e["action"], params=e["params"], label=e["label"])
+        TimelineEvent(time=e["time"], action=e["action"], params=e["params"],
+                      label=e["label"], duration=e.get("duration", 0.0))
         for e in st.session_state.timeline
     ]
-    res = run_replay(
+    st.session_state.result = run_replay(
         scenario, timeline=timeline, automation=automation,
         target_speed_kmh=tgt_kmh, time_gap=gap, decimate=2,
     )
-    st.session_state.result = res
+    # A new nonce every run guarantees the embedded 3D component is a fresh
+    # iframe, so playback always restarts (fixes "buttons dummy / frozen" — #4).
+    st.session_state.run_nonce += 1
 
 
 # ------------------------------------------------------------------ sidebar
@@ -103,19 +108,28 @@ with st.sidebar:
 
     st.divider()
     st.markdown("**Event timeline** — schedule any number of events (they can overlap)")
-    ec = st.columns([3, 2])
-    ev_label = ec[0].selectbox("Event", list(EVENTS.keys()), label_visibility="collapsed")
-    ev_time = ec[1].number_input("At (s)", 0.0, 120.0, 3.0, 0.5, label_visibility="collapsed")
+    ev_label = st.selectbox("Event", list(EVENTS.keys()), label_visibility="collapsed")
+    supports_duration = EVENTS[ev_label][2]
+    ec = st.columns(2)
+    ev_time = ec[0].number_input("At (s)", 0.0, 120.0, 3.0, 0.5)
+    ev_dur = ec[1].number_input(
+        "Duration (s, 0=stays)", 0.0, 60.0, 0.0, 0.5,
+        disabled=not supports_duration,
+        help="After this many seconds the effect is automatically recovered "
+             "(rain clears, sensor recovers, driver attentive…).",
+    )
     if st.button("➕ Add event", use_container_width=True):
-        action, params = EVENTS[ev_label]
-        st.session_state.timeline.append(
-            {"time": float(ev_time), "label": ev_label, "action": action, "params": dict(params)}
-        )
+        action, params, _ = EVENTS[ev_label]
+        st.session_state.timeline.append({
+            "time": float(ev_time), "label": ev_label, "action": action,
+            "params": dict(params), "duration": float(ev_dur) if supports_duration else 0.0,
+        })
 
     if st.session_state.timeline:
         for i, e in enumerate(sorted(st.session_state.timeline, key=lambda x: x["time"])):
             row = st.columns([5, 1])
-            row[0].write(f"`{e['time']:.1f}s` — {e['label']}")
+            dur = f" → +{e['duration']:.0f}s" if e.get("duration") else ""
+            row[0].write(f"`{e['time']:.1f}s`{dur} — {e['label']}")
             if row[1].button("✕", key=f"del{i}"):
                 st.session_state.timeline.remove(e)
                 st.rerun()
@@ -134,14 +148,14 @@ if run_clicked or st.session_state.result is None:
         _run(scenario_id, automation, tgt_kmh, gap)
 
 res = st.session_state.result
-meta = {
-    "scenario_name": res.scenario_name,
-    "scenario_id": res.scenario_id,
-    "result": res.result,
-}
-components.html(build_scene_html(res.frames, res.road, meta, height=640), height=660, scrolling=False)
+meta = {"scenario_name": res.scenario_name, "scenario_id": res.scenario_id, "result": res.result}
+components.html(
+    build_scene_html(res.frames, res.road, meta, markers=res.markers, height=640,
+                     nonce=st.session_state.run_nonce),
+    height=660, scrolling=False,
+)
 
-# Run summary + event log below the 3D view.
+# Run summary + event log + fault log below the 3D view.
 c1, c2 = st.columns([1, 2])
 with c1:
     st.markdown("#### Result")
@@ -155,16 +169,35 @@ with c1:
     mc[2].metric("Min TTC", f"{m['mttc']:.2f}" if m["mttc"] is not None else "—")
     st.caption("Software simulation — not for controlling a real vehicle.")
 with c2:
-    st.markdown("#### Event log")
-    if res.events:
-        log = "\n".join(f"{e['t']:>5.1f}  {e['msg']}" for e in res.events[-30:])
-        st.code(log, language=None)
-    else:
-        st.caption("No events recorded.")
+    tab_log, tab_fault = st.tabs(["Event log", "Fault log"])
+    with tab_log:
+        if res.events:
+            log = "\n".join(f"{e['t']:>5.1f}  {e['msg']}" for e in res.events[-30:])
+            st.code(log, language=None)
+        else:
+            st.caption("No events recorded.")
+    with tab_fault:
+        if res.fault_log:
+            st.table([
+                {"Code": f["code"], "Event": f["event"], "At (s)": f["t"],
+                 "Recovered (s)": f["recovered_t"] if f["recovered_t"] is not None else "—",
+                 "Details": f["details"]}
+                for f in res.fault_log
+            ])
+            st.download_button(
+                "⬇ Download fault report (JSON)",
+                data=json.dumps({"scenario": res.scenario_id, "result": res.result,
+                                 "faults": res.fault_log}, indent=2),
+                file_name=f"fault_report_{res.scenario_id}.json", mime="application/json",
+            )
+        else:
+            st.caption("No faults/events scheduled. Add events (with an optional "
+                       "duration) in the sidebar to log fault codes here.")
 
 st.caption(
     "Tip: schedule several events at the same time (e.g. *Heavy rain* + *Camera "
     "blocked* + *Driver ignores* at 4s) to simulate compound situations together, "
-    "then press **Run simulation**. Use the in-view controls to play/pause, "
-    "scrub, change camera (Chase / Top / Cockpit) and playback speed."
+    "give persistent events a **duration** to auto-recover, then press **Run "
+    "simulation**. In the 3D view: play/pause, **Loop**, scrub, camera "
+    "(Chase / Top / Cockpit), speed, and **🔊 Sound** for event tones."
 )
