@@ -46,19 +46,37 @@ docker run -p 8501:8501 adas-streamlit
 
 1. Pick a **scenario**, a **start automation** level (L3 / L2 / Manual), and set
    **target speed** / **ACC gap** in the sidebar.
-2. Build an **event timeline**: choose an event and a time, press **Add event**.
-   Repeat to stack several (e.g. *Heavy rain* + *Camera blocked* + *Driver
-   ignores* all at 4 s) — they fire together.
+2. Build an **event timeline**: choose an event, a **time** and an optional
+   **duration** (persistent events like weather/faults auto-recover after the
+   duration), press **Add event**. Stack several (e.g. *Heavy rain* + *Camera
+   blocked* + *Driver ignores* all at 4 s) — they fire together.
 3. Press **▶ Run simulation**. The 3D view plays the whole run.
-4. Use the in-view controls: **Pause/Play**, **Restart**, **scrub** the timeline,
-   change **camera** (Chase / Top / Cockpit) and **playback speed**.
+4. Use the in-view controls: **Pause/Play**, **Restart**, **Loop**, **scrub**,
+   **camera** (Chase / Top / Cockpit), **speed**, and **🔊 Sound** for event tones.
+5. Review the **Event log** and **Fault log** tabs; download the fault report.
+
+## Event visualisation & feedback (M1_RELEASE)
+
+- **Vulnerable road users** (pedestrian / cyclist / animal) render as bright,
+  tall figures with a pulsing ground ring and a light beam, so they are obvious
+  even at highway speed and for the brief moment they are in view.
+- **On-screen toasts** fire for every scheduled event (with its fault code), so
+  even non-visual events (driver distracted, weather) are always noticeable.
+- **Lane markings** fade to amber with a "LANE MARKINGS LOST" banner when their
+  quality drops, and re-appear on recovery.
+- **Audio cues**: distinct tones per event category, a takeover beep and an
+  emergency alarm; toggle with **🔊 Sound**.
+- **Fault codes** are assigned to every event and logged with time, recovery
+  time and details; downloadable as a JSON fault report.
+- **Loop** playback + a per-run nonce ensure re-running always restarts the
+  video (no "frozen / dummy buttons" state).
 
 ## Available events
 
 Cut-in, pedestrian crossing, ambulance, heavy rain, fog, lose lane markings,
 ODD exit, driver ignores, driver distracted, camera blocked, radar failure,
 LiDAR degraded, localization failure, lane change left/right — each schedulable
-at any time, in any combination.
+at any time, in any combination, with an optional auto-recovery duration.
 
 ## Files
 

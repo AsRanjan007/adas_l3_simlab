@@ -1,11 +1,16 @@
 """Headless scenario runner that produces compact frames for 3D replay.
 
 The Streamlit 3D dashboard uses a *precompute-and-replay* model: Python runs the
-whole scenario deterministically (optionally with a user-defined timeline of
-events/faults that can overlap), collects one compact frame per tick, and hands
-the entire frame list to the browser, which plays it back smoothly in 3D. This
-avoids Streamlit's per-frame rerun stutter and lets many events be simulated
-"together" simply by scheduling them at the same (or overlapping) times.
+whole scenario deterministically (with a user-defined timeline of events/faults
+that can overlap), collects one compact frame per tick, and hands the entire
+frame list to the browser, which plays it back smoothly in 3D.
+
+Each timeline event carries a **fault code** and an optional **duration**: when a
+duration is set, a matching *recovery* action is scheduled automatically at
+``time + duration`` (e.g. rain clears, a blocked sensor recovers, the driver
+becomes attentive again). Event/recovery **markers** are returned so the UI can
+show on-screen toasts and play audio cues, and a **fault log** records each
+injected fault with its code, times and details (issue #8).
 """
 
 from __future__ import annotations
@@ -34,6 +39,35 @@ class TimelineEvent:
     action: str
     params: dict = field(default_factory=dict)
     label: str = ""
+    duration: float = 0.0  # 0 = one-shot; >0 schedules an auto-recovery
+
+
+# action -> (fault_code, category, recovery_action or None, recovery_params_fn)
+# category drives toast colour + audio cue on the client.
+def _event_meta(action: str, params: dict) -> tuple[str, str, str | None, dict]:
+    weather = params.get("weather", "")
+    sensor = params.get("sensor", "")
+    table = {
+        "cut_in": ("EVT-CUTIN", "hazard", None, {}),
+        "pedestrian_cross": ("VRU-PED", "vru", None, {}),
+        "emergency_vehicle": ("EVT-EMV", "hazard", None, {}),
+        "set_weather": (
+            "ENV-RAIN" if "rain" in weather else ("ENV-FOG" if weather == "fog" else "ENV-WX"),
+            "weather", "clear_weather", {},
+        ),
+        "lose_lane_markings": ("LANE-LOSS", "lane", "restore_lane_markings", {}),
+        "odd_exit": ("ODD-EXIT", "odd", "restore_odd", {}),
+        "driver_ignore": ("DMS-UNAVAIL", "driver", "driver_attentive", {}),
+        "driver_distracted": ("DMS-DISTRACT", "driver", "driver_attentive", {}),
+        "inject_fault": (
+            {"camera": "FLT-CAM", "radar": "FLT-RAD", "lidar": "FLT-LID",
+             "gnss": "FLT-GNSS", "ultrasonic": "FLT-USS"}.get(sensor, "FLT-SEN"),
+            "sensor", "clear_fault", {"sensor": sensor},
+        ),
+        "localization_failure": ("FLT-LOC", "sensor", "clear_fault", {"sensor": "gnss"}),
+        "request_lane_change": ("EVT-LC", "manoeuvre", None, {}),
+    }
+    return table.get(action, ("EVT", "event", None, {}))
 
 
 def _round(x: float, n: int = 2) -> float:
@@ -81,7 +115,7 @@ def _frame(state) -> dict:
                "act": state.takeover.suggested_action or ""},
         "mrm": {"on": state.mrm.active, "strat": state.mrm.strategy or "",
                 "done": state.mrm.completed},
-        "brake": _round(state.control.brake, 2),
+        "brake": min(1.0, _round(state.control.brake, 2)),
         "eb": state.control.emergency_brake,
         "beh": state.planner.behaviour.value,
         "tgt": _round(state.planner.target_speed),
@@ -101,6 +135,8 @@ class ReplayResult:
     result: str
     metrics: dict
     events: list[dict]
+    markers: list[dict]      # {t, label, code, cat} — for on-screen toasts + audio
+    fault_log: list[dict]    # {code, event, t, recovered_t, details}
 
 
 def run_replay(
@@ -113,8 +149,9 @@ def run_replay(
 ) -> ReplayResult:
     """Run ``scenario`` to completion, firing ``timeline`` events, return frames.
 
-    ``timeline`` events are applied in addition to the scenario's own triggers,
-    so several user events scheduled at the same time all take effect together.
+    ``timeline`` events fire in addition to the scenario's own triggers, so
+    several user events scheduled at the same time all take effect together.
+    Events with a ``duration`` schedule an automatic recovery action.
     """
 
     cfg = load_config()
@@ -131,21 +168,39 @@ def run_replay(
 
     eng.start()
 
-    pending = sorted(timeline or [], key=lambda e: e.time)
-    fired = [False] * len(pending)
+    # Expand the user timeline into a firing schedule (events + auto-recoveries),
+    # and build the marker + fault-log lists.
+    schedule: list[tuple[float, str, dict, str, str]] = []  # (time, action, params, label, code)
+    markers: list[dict] = []
+    fault_log: list[dict] = []
+    for ev in timeline or []:
+        code, cat, rec_action, rec_params = _event_meta(ev.action, ev.params)
+        schedule.append((ev.time, ev.action, ev.params, ev.label, code))
+        markers.append({"t": _round(ev.time, 1), "label": ev.label or ev.action,
+                        "code": code, "cat": cat})
+        entry = {"code": code, "event": ev.label or ev.action, "t": _round(ev.time, 1),
+                 "recovered_t": None, "details": _details(ev)}
+        if ev.duration and ev.duration > 0 and rec_action:
+            rec_t = ev.time + ev.duration
+            schedule.append((rec_t, rec_action, rec_params, f"{ev.label} recovered", code + "-REC"))
+            markers.append({"t": _round(rec_t, 1), "label": f"{ev.label} cleared",
+                            "code": code + "-REC", "cat": "recovery"})
+            entry["recovered_t"] = _round(rec_t, 1)
+        fault_log.append(entry)
+
+    schedule.sort(key=lambda s: s[0])
+    fired = [False] * len(schedule)
 
     frames: list[dict] = []
     events_log: list[dict] = []
     steps = int(scenario.max_duration_s / cfg.sim.dt) + 5
     idx = 0
     for _ in range(steps):
-        # Fire any user timeline events whose time has arrived.
-        for i, ev in enumerate(pending):
-            if not fired[i] and eng.sim_time >= ev.time:
+        for i, (t_fire, action, params, _label, _code) in enumerate(schedule):
+            if not fired[i] and eng.sim_time >= t_fire:
                 fired[i] = True
-                eng.trigger_event(ev.action, ev.params)
+                eng.trigger_event(action, params)
         state = eng.step()
-        # Collect events emitted this tick (behaviour, takeover, faults, …).
         for m in state.messages:
             events_log.append({"t": _round(state.sim_time, 1), "msg": m, "lvl": "info"})
         for a in state.alerts:
@@ -172,5 +227,16 @@ def run_replay(
         scenario_name=scenario.name,
         result=eng.scenario_result.value,
         metrics=final["m"],
-        events=events_log[-120:],
+        events=events_log[-160:],
+        markers=sorted(markers, key=lambda m: m["t"]),
+        fault_log=fault_log,
     )
+
+
+def _details(ev: TimelineEvent) -> str:
+    bits = []
+    if ev.params:
+        bits.append(", ".join(f"{k}={v}" for k, v in ev.params.items()))
+    if ev.duration and ev.duration > 0:
+        bits.append(f"duration={ev.duration:.1f}s")
+    return "; ".join(bits)
