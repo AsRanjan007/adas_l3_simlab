@@ -1,11 +1,10 @@
-# ADAS L3+ Simulator - Streamlit dashboard dependencies.
-# The Streamlit app drives the backend engine in-process, so it also needs the
-# backend requirements (install those too, or `pip install -r backend/requirements.txt`).
+# ADAS L3+ Simulator - Streamlit 3D dashboard dependencies.
+# The dashboard drives the backend engine in-process and renders a 3D scene with
+# an inlined Three.js build (streamlit_app/vendor/three.min.js) — no extra JS or
+# plotting dependencies are required.
 streamlit>=1.36
-matplotlib>=3.8
-pandas>=2.2
 
-# Backend engine dependencies (subset used in-process by the dashboard):
+# Backend engine dependencies (used in-process by the dashboard):
 pydantic>=2.6
 numpy>=1.26
 scipy>=1.12

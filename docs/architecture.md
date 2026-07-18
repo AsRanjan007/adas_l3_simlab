@@ -32,10 +32,10 @@ flowchart TB
     WSC[WebSocket client]
   end
 
-  subgraph ST["Streamlit dashboard (Python)"]
-    SUI[Top bar / panels / controls]
-    SREN[Matplotlib bird's-eye + charts]
-    SSVC[Engine service<br/>st.session_state]
+  subgraph ST["Streamlit 3D dashboard (Python + Three.js)"]
+    SUI[Sidebar controls + event timeline]
+    SREP[Replay: run scenario -> frames]
+    S3D[Three.js 3D scene<br/>client-side playback + HUD]
   end
 
   subgraph BE["Backend (FastAPI + asyncio)"]
@@ -59,26 +59,39 @@ flowchart TB
   WSC --> STORE
 
   %% The Streamlit dashboard is an alternative front-end that drives the SAME
-  %% engine in-process (no HTTP/WebSocket hop).
-  SSVC -->|in-process| ENG
-  SUI --> SSVC --> SREN
+  %% engine in-process (no HTTP/WebSocket hop), then replays the run in 3D.
+  SREP -->|in-process| ENG
+  SUI --> SREP --> S3D
 ```
 
 ### Front-ends
 
 The platform ships **two interchangeable front-ends over one engine**:
 
-| Front-end | Stack | How it talks to the engine | Best for |
-|-----------|-------|----------------------------|----------|
-| **React dashboard** | React + TypeScript + Vite + Three-ready Canvas | REST + WebSocket to the FastAPI backend | Production-style, multi-client, real-time streaming |
-| **Streamlit dashboard** | Streamlit + Matplotlib | Drives `SimulationEngine` **in-process** (no server) | Quick demos, notebooks, single-user prototyping |
+| Front-end | Stack | How it talks to the engine | Rendering | Best for |
+|-----------|-------|----------------------------|-----------|----------|
+| **React dashboard** | React + TypeScript + Vite | REST + WebSocket to the FastAPI backend, live at 20 Hz | 2D bird's-eye canvas | Production-style, multi-client, real-time streaming |
+| **Streamlit 3D dashboard** | Streamlit + Three.js | Drives `SimulationEngine` **in-process** (no server) | **3D perspective** (real road + 3D vehicles) | Demos, mobile, Streamlit Cloud, compound-event studies |
 
-Both reproduce the same dark automotive UI/UX (top status bar, left scenario/
-controls/fault panel, centre bird's-eye view, right telemetry stack, bottom
-event log / metrics) and expose the full control surface (scenarios, transport,
-automation, lane change, takeover, ACC set-points, fault injection, event
-triggers). Because the Streamlit app imports the engine directly, it needs no
-API server — it is the thinnest possible path from Python to the full simulator.
+The **Streamlit dashboard** uses a *precompute-and-replay* model: Python runs
+the whole scenario deterministically (with a user-defined **event timeline** —
+any number of events/faults that may overlap), serialises one compact frame per
+tick, and hands the run to an embedded **Three.js** scene that plays it back
+smoothly in 3D (client-side interpolation, no Streamlit reruns during playback)
+with the full automotive HUD. This avoids Streamlit's per-interaction rerun
+stutter, supports simulating many events *together*, and needs no API server
+(works on Streamlit Community Cloud). Controls live in the sidebar so the 3D
+view fills the screen and stays usable on mobile.
+
+```mermaid
+flowchart LR
+  CFG[Sidebar: scenario, automation,<br/>ACC set-points, event timeline]
+  RUN[run_replay: engine steps to end<br/>firing timeline events] --> FR[Compact frame list]
+  CFG --> RUN
+  FR --> SC[Three.js scene]
+  SC --> PLAY[Client-side playback:<br/>interpolate, camera, HUD]
+  PLAY --> USER((Chase / Top / Cockpit,<br/>pause / scrub / speed))
+```
 
 ## Data flow (per simulation tick)
 

@@ -92,22 +92,25 @@ Every module lives under `backend/app/` and exposes a small, typed interface.
 ## tools
 - `run_all_scenarios.py` — headless scenario regression runner (CI gate).
 
-# Streamlit dashboard (`streamlit_app/`)
+# Streamlit 3D dashboard (`streamlit_app/`)
 
-An alternative front-end (separate from the React app) that drives the same
-`SimulationEngine` **in-process** — no FastAPI server required.
+An alternative front-end (separate from the React app) with a **real 3D
+perspective visualisation** (Three.js) that drives the same `SimulationEngine`
+**in-process** — no FastAPI server required (works on Streamlit Cloud). It uses
+a *precompute-and-replay* model so many events can be simulated together and the
+browser plays the run smoothly in 3D without Streamlit rerun stutter.
 
-- `app.py` — the dashboard: top bar, left scenario/controls/fault panel, centre
-  bird's-eye view + HUD + metrics + chart, right telemetry stack, bottom event
-  log; includes the play/step animation loop.
-- `engine_service.py` — `EngineService`: session-scoped wrapper that owns the
-  engine, scenario catalogue and event feed in `st.session_state` and mirrors
-  every action (scenarios, transport, automation, lane change, takeover, ACC
-  set-points, fault injection, event triggers).
-- `render.py` — Matplotlib bird's-eye renderer (road, lanes, ego, other road
-  users, sensor cones, detection boxes, planned path & corridor) + charts.
-- `panels.py` — styled HTML builders for the telemetry cards, takeover overlay
-  and event log (matches the React theme).
-- `theme.py` — automotive palette, badge helpers and global CSS.
-- `test_smoke.py` — Streamlit `AppTest` smoke test (CI gate).
+- `app.py` — the dashboard: sidebar controls (scenario, start automation, ACC
+  set-points, an **event timeline** for scheduling any number of overlapping
+  events/faults, Run), the embedded 3D scene, and a run summary + event log.
+- `replay.py` — `run_replay`: runs a scenario to completion firing the timeline
+  events, serialises one compact frame per tick, and returns the frame list +
+  road geometry + result/metrics/event log.
+- `scene3d.py` — builds the self-contained **Three.js** 3D scene: real road
+  geometry, 3D vehicle meshes, chase/top/cockpit cameras, sensor cones,
+  detection boxes and the full automotive HUD, plus client-side interpolated
+  playback (play/pause, scrub, camera, speed). Three.js is inlined from
+  `vendor/three.min.js` (no external CDN dependency).
+- `test_smoke.py` — replay + Streamlit `AppTest` smoke tests (CI gate).
+- `vendor/three.min.js` — Three.js r128 (MIT), inlined into the scene.
 - `Dockerfile`, `requirements.txt`, `README.md`.

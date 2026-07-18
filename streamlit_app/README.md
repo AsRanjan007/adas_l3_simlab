@@ -1,19 +1,36 @@
-# ADAS L3+ Simulator — Streamlit Dashboard
+# ADAS L3+ Simulator — Streamlit 3D Dashboard
 
-A second, self-contained front-end for the simulator that reproduces the dark
-automotive UI/UX of the project banner and exposes **all** simulator
-functionality. Unlike the React frontend (which talks to the FastAPI backend
-over WebSocket), the Streamlit app drives the same `SimulationEngine`
-**in-process** — no API server required.
+A second, self-contained front-end for the simulator featuring a **real 3D
+perspective visualisation** (Three.js): actual road geometry, 3D vehicle meshes,
+a chase camera, sensor cones, detection boxes and the full automotive HUD —
+reproducing the project banner. It drives the same `SimulationEngine`
+**in-process** (no API server, works on Streamlit Community Cloud).
 
 ![banner](../docs/assets/banner.png)
+
+## Design: precompute-and-replay
+
+Streamlit reruns the whole script on every interaction, which makes a live
+per-frame loop stutter and fights user input. Instead, this app:
+
+1. Runs the **entire scenario in Python** (deterministically), applying a
+   user-defined **event timeline** — any number of events/faults, which may
+   overlap or fire at the same instant, so compound situations are simulated
+   *together*.
+2. Streams the whole run to the browser, where **Three.js plays it back
+   smoothly in 3D** with interpolation — no Streamlit reruns during playback, so
+   it never stutters and the controls stay responsive.
+
+This is what fixes the earlier issues: no rerun stutter, multiple simultaneous
+events, and a proper 3D view instead of a flat 2D plot. All controls live in the
+**sidebar**, so the 3D view fills the screen and the layout stays usable on
+mobile (the sidebar collapses to a hamburger).
 
 ## Run
 
 ```bash
 # from the repository root
 pip install -r streamlit_app/requirements.txt
-pip install -r backend/requirements.txt      # engine dependencies
 streamlit run streamlit_app/app.py
 # open http://localhost:8501
 ```
@@ -25,35 +42,35 @@ docker build -f streamlit_app/Dockerfile -t adas-streamlit .
 docker run -p 8501:8501 adas-streamlit
 ```
 
-## Layout (mirrors the banner)
+## Using it
 
-- **Top bar** — brand, scenario, automation level, ODD state, sim time and the
-  start / pause / step / reset / stop transport controls.
-- **Left panel** — scenario selection, L2/L3 activation, lane-change requests,
-  takeover acknowledge, ACC target-speed & time-gap sliders, fault injection
-  (camera / radar / LiDAR / GNSS) and one-click event triggers (cut-in,
-  pedestrian, ambulance, heavy rain, fog, lost markings, ODD exit, driver
-  ignore).
-- **Centre** — the bird's-eye view (road, lanes, ego, other road users, sensor
-  cones, detected-object boxes, planned path & corridor), a speed HUD, the sim-
-  speed control, live metrics and the speed-vs-target chart.
-- **Right panel** — the takeover countdown card plus vehicle, automation, ODD,
-  driver-monitoring, sensor-health and safety-supervisor telemetry.
-- **Bottom** — the event log / timeline.
+1. Pick a **scenario**, a **start automation** level (L3 / L2 / Manual), and set
+   **target speed** / **ACC gap** in the sidebar.
+2. Build an **event timeline**: choose an event and a time, press **Add event**.
+   Repeat to stack several (e.g. *Heavy rain* + *Camera blocked* + *Driver
+   ignores* all at 4 s) — they fire together.
+3. Press **▶ Run simulation**. The 3D view plays the whole run.
+4. Use the in-view controls: **Pause/Play**, **Restart**, **scrub** the timeline,
+   change **camera** (Chase / Top / Cockpit) and **playback speed**.
 
-## Functionality covered
+## Available events
 
-Every simulator capability is reachable: all 24 scenarios, transport controls,
-single-frame stepping, adjustable sim speed, L2/L3 activation and deactivation,
-lane changes, the Level 3 takeover workflow (request → countdown → acknowledge
-→ manual, or → minimum-risk manoeuvre), ACC set-points, sensor fault injection
-and clearing, environmental / behavioural event triggers, live metrics, event
-logging and the real-time bird's-eye visualisation.
+Cut-in, pedestrian crossing, ambulance, heavy rain, fog, lose lane markings,
+ODD exit, driver ignores, driver distracted, camera blocked, radar failure,
+LiDAR degraded, localization failure, lane change left/right — each schedulable
+at any time, in any combination.
+
+## Files
+
+- `app.py` — Streamlit app: sidebar controls, event timeline, run + embed.
+- `replay.py` — runs a scenario with the event timeline → compact 3D frames.
+- `scene3d.py` — builds the Three.js 3D scene (road, vehicles, camera, HUD,
+  client-side playback). Three.js is **inlined** from `vendor/three.min.js`
+  (no external CDN dependency).
+- `test_smoke.py` — replay + `AppTest` smoke tests (CI gate).
+- `vendor/three.min.js` — Three.js r128 (MIT), inlined into the scene.
 
 ## Notes
 
-- Streamlit reruns the script each frame; the engine, catalogue and event feed
-  live in `st.session_state` so state persists across reruns.
-- Press **▶** to run; the app auto-advances the simulation and reruns. Use
-  **⏭** to step a single frame while paused.
 - This is a software simulation — not for controlling a real vehicle.
+- The 3D scene needs WebGL (any modern browser / phone).

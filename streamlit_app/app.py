@@ -1,242 +1,170 @@
-"""ADAS L3+ Simulator — Streamlit dashboard.
+"""ADAS L3+ Simulator — Streamlit 3D dashboard.
 
-A second front-end for the simulator that reproduces the dark automotive UI/UX
-of the project banner and exposes ALL simulator functionality (scenarios,
-transport controls, automation, lane change, takeover, fault injection, event
-triggers, ACC set-points) while driving the real backend engine in-process.
+A second front-end for the simulator with a real 3D perspective visualisation
+(Three.js: real road geometry + 3D vehicle meshes + chase camera + full HUD).
+
+Design: *precompute-and-replay*. Python runs the whole scenario deterministically
+(with a user-defined timeline of events/faults that can overlap), then the
+browser plays the run smoothly in 3D — no Streamlit rerun stutter, and multiple
+events can be scheduled to fire together. All controls live in the sidebar so the
+3D view fills the screen and the layout stays usable on mobile.
 
 Run:  streamlit run streamlit_app/app.py
 """
 
 from __future__ import annotations
 
-import time
+import os
+import sys
 
-import pandas as pd
 import streamlit as st
+import streamlit.components.v1 as components
 
-from engine_service import get_service
-from panels import (
-    automation_card,
-    driver_card,
-    event_log_html,
-    odd_card,
-    safety_card,
-    sensor_card,
-    takeover_html,
-    vehicle_card,
+_HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, _HERE)
+sys.path.insert(0, os.path.normpath(os.path.join(_HERE, "..", "backend")))
+
+from app.scenarios.loader import ScenarioCatalogue  # noqa: E402
+from replay import TimelineEvent, run_replay  # noqa: E402
+from scene3d import build_scene_html  # noqa: E402
+
+st.set_page_config(page_title="ADAS L3+ Simulator (3D)", page_icon="🚗", layout="wide")
+
+SCENARIO_DIR = os.environ.get(
+    "ADAS_SCENARIO_DIR", os.path.normpath(os.path.join(_HERE, "..", "scenarios"))
 )
-from render import birdseye_figure
-from theme import COLORS, GLOBAL_CSS, badge_html, driving_mode_badge, kmh, odd_badge
 
-st.set_page_config(page_title="ADAS L3+ Simulator", page_icon="🚗", layout="wide")
-st.markdown(GLOBAL_CSS, unsafe_allow_html=True)
+# Catalogue and available event types (label -> action + default params).
+EVENTS: dict[str, tuple[str, dict]] = {
+    "Sudden cut-in": ("cut_in", {"gap": 16, "delta_v": 6}),
+    "Pedestrian crossing": ("pedestrian_cross", {"distance": 32}),
+    "Ambulance approaching": ("emergency_vehicle", {}),
+    "Heavy rain": ("set_weather", {"weather": "heavy_rain"}),
+    "Fog": ("set_weather", {"weather": "fog"}),
+    "Lose lane markings": ("lose_lane_markings", {}),
+    "ODD exit / boundary": ("odd_exit", {}),
+    "Driver ignores": ("driver_ignore", {}),
+    "Driver distracted": ("driver_distracted", {"level": 0.9, "phone": True}),
+    "Camera blocked": ("inject_fault", {"sensor": "camera", "mode": "blocked"}),
+    "Radar failure": ("inject_fault", {"sensor": "radar", "mode": "failed"}),
+    "LiDAR degraded": ("inject_fault", {"sensor": "lidar", "mode": "degraded"}),
+    "Localization failure": ("localization_failure", {}),
+    "Lane change left": ("request_lane_change", {"direction": "left"}),
+    "Lane change right": ("request_lane_change", {"direction": "right"}),
+}
 
-svc = get_service()
 
-# Persisted UI toggles.
-if "playing" not in st.session_state:
-    st.session_state.playing = False
-if "speed" not in st.session_state:
-    st.session_state.speed = 1.0
-
-
-def _fmt_time(t: float) -> str:
-    return f"{int(t // 60):02d}:{int(t % 60):02d}"
+@st.cache_resource
+def get_catalogue() -> ScenarioCatalogue:
+    cat = ScenarioCatalogue(SCENARIO_DIR)
+    cat.load_all()
+    return cat
 
 
-# ----------------------------------------------------------------- top bar
-state = svc.last_state
-mode_color, mode_label = driving_mode_badge(state.driving_mode.value)
-odd_color, odd_label = odd_badge(state.odd.state.value)
+catalogue = get_catalogue()
+scenarios = catalogue.list()
+ids = [s["id"] for s in scenarios]
+names = {s["id"]: s["name"] for s in scenarios}
 
-tb = st.columns([2.2, 3.2, 2.0, 1.4, 2.2])
-with tb[0]:
-    st.markdown(
-        '<div class="adas-brand" style="font-size:18px">ADAS <span class="l3">L3+</span> '
-        'SIMULATOR</div><div style="font-size:10px;color:#7b8aa3">Simulate · Validate · Trust</div>',
-        unsafe_allow_html=True,
+if "timeline" not in st.session_state:
+    st.session_state.timeline = []  # list[dict(time, label, action, params)]
+if "result" not in st.session_state:
+    st.session_state.result = None
+
+
+def _run(scenario_id: str, automation: str, tgt_kmh: float, gap: float) -> None:
+    scenario = catalogue.get(scenario_id)
+    timeline = [
+        TimelineEvent(time=e["time"], action=e["action"], params=e["params"], label=e["label"])
+        for e in st.session_state.timeline
+    ]
+    res = run_replay(
+        scenario, timeline=timeline, automation=automation,
+        target_speed_kmh=tgt_kmh, time_gap=gap, decimate=2,
     )
-with tb[1]:
-    st.markdown(
-        f'<div style="font-size:12px;color:{COLORS["muted"]}">Scenario</div>'
-        f'<div style="font-weight:600">{state.scenario_name or "—"}</div>',
-        unsafe_allow_html=True,
+    st.session_state.result = res
+
+
+# ------------------------------------------------------------------ sidebar
+with st.sidebar:
+    st.markdown("### 🚗 ADAS L3+ Simulator")
+    st.caption("3D simulation · configure, then run & replay")
+
+    scenario_id = st.selectbox("Scenario", ids, format_func=lambda i: names[i])
+    st.caption(next((s["description"] for s in scenarios if s["id"] == scenario_id), ""))
+
+    automation = st.radio(
+        "Start automation", ["l3_conditional", "l2_supervised", "manual"],
+        format_func=lambda x: {"l3_conditional": "Level 3", "l2_supervised": "Level 2", "manual": "Manual"}[x],
+        horizontal=True,
     )
-with tb[2]:
-    st.markdown(
-        f'<div style="font-size:11px;color:{COLORS["muted"]}">Automation &nbsp; ODD</div>'
-        f'{badge_html(mode_color, mode_label)} &nbsp; {badge_html(odd_color, odd_label)}',
-        unsafe_allow_html=True,
-    )
-with tb[3]:
-    st.markdown(
-        f'<div style="font-size:11px;color:{COLORS["muted"]}">Sim time</div>'
-        f'<div class="adas-hud" style="font-size:18px">⏱ {_fmt_time(state.sim_time)}</div>',
-        unsafe_allow_html=True,
-    )
-with tb[4]:
-    c = st.columns(5)
-    if c[0].button("▶", help="Start / Resume"):
-        (svc.resume if svc.status == "paused" else svc.start)()
-        st.session_state.playing = True
-    if c[1].button("⏸", help="Pause"):
-        svc.pause(); st.session_state.playing = False
-    if c[2].button("⏭", help="Step one frame"):
-        svc.step(1); st.session_state.playing = False
-    if c[3].button("⟲", help="Reset"):
-        svc.reset(); st.session_state.playing = False
-    if c[4].button("⏹", help="Stop"):
-        svc.stop(); st.session_state.playing = False
+    tgt_kmh = st.slider("Target speed (km/h)", 0, 130, 100)
+    gap = st.slider("ACC time gap (s)", 1.0, 3.0, 1.8, 0.1)
 
-st.markdown(f'<hr style="border-color:{COLORS["edge"]};margin:4px 0">', unsafe_allow_html=True)
-
-# ------------------------------------------------------- three-column body
-left, center, right = st.columns([2.3, 5.4, 2.5])
-
-# ---- LEFT: scenario, controls, faults, events ----
-with left:
-    st.markdown('<div class="adas-title">Scenario & Controls</div>', unsafe_allow_html=True)
-    scenarios = svc.scenario_list()
-    ids = [s["id"] for s in scenarios]
-    names = {s["id"]: s["name"] for s in scenarios}
-    current = state.scenario_id if state.scenario_id in ids else ids[0]
-    chosen = st.selectbox("Select scenario", ids, index=ids.index(current),
-                          format_func=lambda i: names[i], label_visibility="collapsed")
-    if chosen != state.scenario_id:
-        svc.load_scenario(chosen)
-        st.session_state.playing = False
-        st.rerun()
-
-    ac = st.columns(2)
-    if ac[0].button("Activate L3"):
-        svc.set_automation("l3_conditional")
-    if ac[1].button("Activate L2"):
-        svc.set_automation("l2_supervised")
-    lc = st.columns(2)
-    if lc[0].button("◀ Lane Left"):
-        svc.lane_change("left")
-    if lc[1].button("Lane Right ▶"):
-        svc.lane_change("right")
-    if st.button("Acknowledge Takeover", key="ack"):
-        svc.acknowledge()
-
-    st.markdown('<div class="adas-title" style="margin-top:8px">ACC Set-points</div>', unsafe_allow_html=True)
-    tgt = st.slider("Target speed (km/h)", 0, 130, kmh(svc.engine.target_speed))
-    svc.set_target_speed(tgt / 3.6)
-    gap = st.slider("Time gap (s)", 1.0, 3.0, float(svc.engine.time_gap), 0.1)
-    svc.set_time_gap(gap)
-
-    st.markdown('<div class="adas-title" style="margin-top:8px">Fault Injection</div>', unsafe_allow_html=True)
-    f1 = st.columns(2)
-    if f1[0].button("Camera Blocked"):
-        svc.inject_fault("camera", "blocked")
-    if f1[1].button("Radar Failure"):
-        svc.inject_fault("radar", "failed")
-    f2 = st.columns(2)
-    if f2[0].button("LiDAR Degraded"):
-        svc.inject_fault("lidar", "degraded")
-    if f2[1].button("Localization Fail"):
-        svc.inject_fault("gnss", "failed")
-    if st.button("Clear All Faults"):
-        svc.clear_faults()
-
-    st.markdown('<div class="adas-title" style="margin-top:8px">Event Triggers</div>', unsafe_allow_html=True)
-    e1 = st.columns(2)
-    if e1[0].button("Cut-in"):
-        svc.event("cut_in", {"gap": 16, "delta_v": 6})
-    if e1[1].button("Pedestrian"):
-        svc.event("pedestrian_cross", {"distance": 30})
-    e2 = st.columns(2)
-    if e2[0].button("Ambulance"):
-        svc.event("emergency_vehicle", {})
-    if e2[1].button("Heavy Rain"):
-        svc.event("set_weather", {"weather": "heavy_rain"})
-    e3 = st.columns(2)
-    if e3[0].button("Fog"):
-        svc.event("set_weather", {"weather": "fog"})
-    if e3[1].button("Lose Markings"):
-        svc.event("lose_lane_markings", {})
-    e4 = st.columns(2)
-    if e4[0].button("ODD Exit"):
-        svc.event("odd_exit", {})
-    if e4[1].button("Driver Ignore"):
-        svc.event("driver_ignore", {})
-
-# ---- CENTER: bird's-eye view + HUD + speed control ----
-with center:
-    hud = st.columns([1, 2, 1])
-    with hud[1]:
-        st.markdown(
-            f'<div style="text-align:center"><span class="adas-hud" style="font-size:34px">'
-            f'{kmh(state.ego.velocity)}</span> <span style="color:{COLORS["muted"]}">km/h</span></div>',
-            unsafe_allow_html=True,
-        )
-    st.pyplot(birdseye_figure(state), clear_figure=True, use_container_width=True)
-
-    sp = st.columns([1, 3, 2])
-    with sp[0]:
-        st.markdown(f'<div style="font-size:11px;color:{COLORS["muted"]};padding-top:8px">Sim speed</div>',
-                    unsafe_allow_html=True)
-    with sp[1]:
-        st.session_state.speed = st.select_slider(
-            "Sim speed", options=[0.25, 0.5, 1.0, 2.0, 4.0],
-            value=st.session_state.speed, label_visibility="collapsed")
-    with sp[2]:
-        st.markdown(
-            f'<div style="font-size:11px;color:{COLORS["muted"]};padding-top:6px">'
-            f'Status: <b style="color:{mode_color}">{svc.status.upper()}</b> · '
-            f'Result: {state.scenario_result.value.upper()}</div>',
-            unsafe_allow_html=True,
+    st.divider()
+    st.markdown("**Event timeline** — schedule any number of events (they can overlap)")
+    ec = st.columns([3, 2])
+    ev_label = ec[0].selectbox("Event", list(EVENTS.keys()), label_visibility="collapsed")
+    ev_time = ec[1].number_input("At (s)", 0.0, 120.0, 3.0, 0.5, label_visibility="collapsed")
+    if st.button("➕ Add event", use_container_width=True):
+        action, params = EVENTS[ev_label]
+        st.session_state.timeline.append(
+            {"time": float(ev_time), "label": ev_label, "action": action, "params": dict(params)}
         )
 
-    # Bottom row: metrics + speed chart.
-    bcols = st.columns([2, 3])
-    with bcols[0]:
-        m = state.metrics
-        st.markdown('<div class="adas-title">Metrics</div>', unsafe_allow_html=True)
-        mc = st.columns(3)
-        mc[0].metric("Collisions", m.collisions)
-        mc[1].metric("Near miss", m.near_misses)
-        mc[2].metric("Min TTC", f"{m.min_ttc:.2f}" if m.min_ttc is not None else "—")
-        mc2 = st.columns(3)
-        mc2[0].metric("Lane dep.", m.lane_departures)
-        mc2[1].metric("Harsh brake", m.harsh_braking_events)
-        mc2[2].metric("Max jerk", f"{m.max_jerk:.1f}")
-    with bcols[1]:
-        st.markdown('<div class="adas-title">Speed vs Target (km/h)</div>', unsafe_allow_html=True)
-        hist = st.session_state.setdefault("hist", [])
-        hist.append({"t": round(state.sim_time, 1),
-                     "Speed": kmh(state.ego.velocity),
-                     "Target": kmh(state.planner.target_speed)})
-        st.session_state.hist = hist[-200:]
-        df = pd.DataFrame(st.session_state.hist).set_index("t")
-        st.line_chart(df, height=170, color=[COLORS["safe"], COLORS["accent"]])
+    if st.session_state.timeline:
+        for i, e in enumerate(sorted(st.session_state.timeline, key=lambda x: x["time"])):
+            row = st.columns([5, 1])
+            row[0].write(f"`{e['time']:.1f}s` — {e['label']}")
+            if row[1].button("✕", key=f"del{i}"):
+                st.session_state.timeline.remove(e)
+                st.rerun()
+        if st.button("Clear timeline", use_container_width=True):
+            st.session_state.timeline = []
+            st.rerun()
+    else:
+        st.caption("No events scheduled — add some, or just run the scenario.")
 
-# ---- RIGHT: telemetry stack + takeover ----
-with right:
-    tk = takeover_html(state)
-    if tk:
-        st.markdown(tk, unsafe_allow_html=True)
-    st.markdown(vehicle_card(state), unsafe_allow_html=True)
-    st.markdown(automation_card(state), unsafe_allow_html=True)
-    st.markdown(odd_card(state), unsafe_allow_html=True)
-    st.markdown(driver_card(state), unsafe_allow_html=True)
-    st.markdown(sensor_card(state), unsafe_allow_html=True)
-    st.markdown(safety_card(state), unsafe_allow_html=True)
+    st.divider()
+    run_clicked = st.button("▶ Run simulation", type="primary", use_container_width=True)
 
-# ---- Bottom: event log across full width ----
-st.markdown(event_log_html(svc.events), unsafe_allow_html=True)
-st.caption("Software simulation — not for controlling a real vehicle. No certification claimed.")
+# -------------------------------------------------------------- run + render
+if run_clicked or st.session_state.result is None:
+    with st.spinner("Simulating…"):
+        _run(scenario_id, automation, tgt_kmh, gap)
 
-# ------------------------------------------------------- animation loop
-# When playing, advance a few frames then rerun. The number of frames per rerun
-# scales with the chosen sim speed so faster factors cover more sim time.
-if st.session_state.playing and svc.running:
-    frames = max(1, int(round(st.session_state.speed * 2)))
-    svc.step(frames)
-    time.sleep(0.08)
-    st.rerun()
-elif st.session_state.playing and not svc.running:
-    # Engine finished/stopped on its own.
-    st.session_state.playing = False
+res = st.session_state.result
+meta = {
+    "scenario_name": res.scenario_name,
+    "scenario_id": res.scenario_id,
+    "result": res.result,
+}
+components.html(build_scene_html(res.frames, res.road, meta, height=640), height=660, scrolling=False)
+
+# Run summary + event log below the 3D view.
+c1, c2 = st.columns([1, 2])
+with c1:
+    st.markdown("#### Result")
+    color = {"pass": "🟢", "fail": "🔴"}.get(res.result, "⚪")
+    st.markdown(f"{color} **{res.result.upper()}** · {len(res.frames)} frames · "
+                f"{res.frames[-1]['t']:.0f}s")
+    m = res.metrics
+    mc = st.columns(3)
+    mc[0].metric("Collisions", m["col"])
+    mc[1].metric("Near miss", m["nm"])
+    mc[2].metric("Min TTC", f"{m['mttc']:.2f}" if m["mttc"] is not None else "—")
+    st.caption("Software simulation — not for controlling a real vehicle.")
+with c2:
+    st.markdown("#### Event log")
+    if res.events:
+        log = "\n".join(f"{e['t']:>5.1f}  {e['msg']}" for e in res.events[-30:])
+        st.code(log, language=None)
+    else:
+        st.caption("No events recorded.")
+
+st.caption(
+    "Tip: schedule several events at the same time (e.g. *Heavy rain* + *Camera "
+    "blocked* + *Driver ignores* at 4s) to simulate compound situations together, "
+    "then press **Run simulation**. Use the in-view controls to play/pause, "
+    "scrub, change camera (Chase / Top / Cockpit) and playback speed."
+)
