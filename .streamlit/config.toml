@@ -1,0 +1,14 @@
+# Dark automotive theme for the ADAS L3+ Streamlit dashboard.
+[theme]
+base = "dark"
+primaryColor = "#2f9bff"
+backgroundColor = "#070d17"
+secondaryBackgroundColor = "#0d1522"
+textColor = "#dbe6f5"
+font = "sans serif"
+
+[server]
+headless = true
+
+[browser]
+gatherUsageStats = false

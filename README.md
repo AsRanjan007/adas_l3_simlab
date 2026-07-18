@@ -152,14 +152,28 @@ Driving*), press **▶**, and press **Activate L3**. Try **Heavy Rain** or **Los
 Markings** to force a takeover, and **Driver Ignore** to watch the minimum-risk
 stop.
 
+### Streamlit dashboard (alternative front-end)
+
+A second UI with the same dark automotive look that drives the engine
+**in-process** — no API server needed. Exposes all simulator functionality.
+
+```bash
+pip install -r streamlit_app/requirements.txt
+streamlit run streamlit_app/app.py
+# Dashboard at http://localhost:8501
+```
+
+See [`streamlit_app/README.md`](streamlit_app/README.md) for details.
+
 ---
 
 ## Docker
 
 ```bash
 docker compose up --build
-# Frontend: http://localhost:8080
-# Backend:  http://localhost:8000
+# React frontend:      http://localhost:8080
+# Streamlit dashboard: http://localhost:8501
+# Backend API/docs:    http://localhost:8000/docs
 ```
 
 Neither CARLA, ROS 2, SUMO nor a GPU is required to run the platform.
@@ -218,15 +232,18 @@ Full reference: [`docs/api.md`](docs/api.md). Interactive OpenAPI at `/docs`.
 
 ```bash
 cd backend
-python -m pytest                        # 64 unit + integration tests
+python -m pytest                        # 67 unit + integration tests
 python -m app.tools.run_all_scenarios   # headless scenario regression
+
+cd ../streamlit_app
+python -m pytest test_smoke.py          # Streamlit dashboard smoke test
 ```
 
 Tests cover vehicle dynamics, sensor noise, the Kalman filter & tracker, TTC,
 ACC, lane keeping, AEB, behaviour transitions, gap acceptance, the ODD manager,
-the takeover state machine, MRM, the safety supervisor, scenario parsing,
-metrics, the event logger and the REST/WebSocket API. All simulation is
-deterministic under a fixed seed.
+the takeover state machine, MRM, the safety supervisor, trajectory prediction,
+scenario parsing, metrics, the event logger, the REST/WebSocket API and the
+Streamlit dashboard. All simulation is deterministic under a fixed seed.
 
 ---
 
@@ -245,15 +262,17 @@ deterministic under a fixed seed.
 ## Project layout
 
 ```
-adas-l3-simulator/
+adas_l3_simlab/
 ├── backend/          FastAPI + simulation engine (Python)
 │   └── app/          api, core, simulation, vehicle, sensors, perception,
 │                     fusion, localization, planning, control, safety, odd,
 │                     driver_monitoring, scenarios, metrics, logging, tools
 ├── frontend/         React + TypeScript + Vite dashboard
+├── streamlit_app/    Streamlit dashboard (drives the engine in-process)
 ├── scenarios/        24 YAML scenarios
 ├── configs/          default.yaml tuning
 ├── docs/             architecture, API, scenario format, safety, integrations
+├── .streamlit/       Streamlit dark-theme config
 ├── docker-compose.yml
 └── Makefile
 ```

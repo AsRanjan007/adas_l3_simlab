@@ -1,5 +1,8 @@
-# ADAS L3+ Simulator - full stack (backend API + frontend dashboard).
-# Usage: docker compose up --build   ->  frontend at http://localhost:8080
+# ADAS L3+ Simulator - full stack.
+# Usage: docker compose up --build
+#   React frontend      -> http://localhost:8080
+#   Streamlit dashboard -> http://localhost:8501
+#   Backend API/docs    -> http://localhost:8000/docs
 services:
   backend:
     build:
@@ -26,3 +29,19 @@ services:
       - backend
     ports:
       - "8080:80"
+
+  # Alternative Streamlit dashboard — drives the engine in-process (no backend
+  # dependency), reproducing the same automotive UI/UX.
+  streamlit:
+    build:
+      context: .
+      dockerfile: streamlit_app/Dockerfile
+    container_name: adas-streamlit
+    environment:
+      - ADAS_SIM_SEED=42
+      - ADAS_TAKEOVER_COUNTDOWN=10.0
+    ports:
+      - "8501:8501"
+    volumes:
+      - ./scenarios:/app/scenarios:ro
+      - ./configs:/app/configs:ro
