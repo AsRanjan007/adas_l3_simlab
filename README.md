@@ -152,10 +152,15 @@ Driving*), press **▶**, and press **Activate L3**. Try **Heavy Rain** or **Los
 Markings** to force a takeover, and **Driver Ignore** to watch the minimum-risk
 stop.
 
-### Streamlit dashboard (alternative front-end)
+### Streamlit 3D dashboard (alternative front-end)
 
-A second UI with the same dark automotive look that drives the engine
-**in-process** — no API server needed. Exposes all simulator functionality.
+A second UI with a **real 3D perspective visualisation** (Three.js: road
+geometry, 3D vehicles, chase camera, sensor cones, full HUD) that drives the
+engine **in-process** — no API server needed (works on Streamlit Cloud). It uses
+a *precompute-and-replay* model with an **event timeline**, so you can schedule
+**multiple events/faults to fire together** and the browser plays the whole run
+smoothly in 3D (no rerun stutter). Controls live in the sidebar, so it stays
+usable on mobile.
 
 ```bash
 pip install -r streamlit_app/requirements.txt
