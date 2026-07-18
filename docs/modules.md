@@ -91,3 +91,23 @@ Every module lives under `backend/app/` and exposes a small, typed interface.
 
 ## tools
 - `run_all_scenarios.py` — headless scenario regression runner (CI gate).
+
+# Streamlit dashboard (`streamlit_app/`)
+
+An alternative front-end (separate from the React app) that drives the same
+`SimulationEngine` **in-process** — no FastAPI server required.
+
+- `app.py` — the dashboard: top bar, left scenario/controls/fault panel, centre
+  bird's-eye view + HUD + metrics + chart, right telemetry stack, bottom event
+  log; includes the play/step animation loop.
+- `engine_service.py` — `EngineService`: session-scoped wrapper that owns the
+  engine, scenario catalogue and event feed in `st.session_state` and mirrors
+  every action (scenarios, transport, automation, lane change, takeover, ACC
+  set-points, fault injection, event triggers).
+- `render.py` — Matplotlib bird's-eye renderer (road, lanes, ego, other road
+  users, sensor cones, detection boxes, planned path & corridor) + charts.
+- `panels.py` — styled HTML builders for the telemetry cards, takeover overlay
+  and event log (matches the React theme).
+- `theme.py` — automotive palette, badge helpers and global CSS.
+- `test_smoke.py` — Streamlit `AppTest` smoke test (CI gate).
+- `Dockerfile`, `requirements.txt`, `README.md`.

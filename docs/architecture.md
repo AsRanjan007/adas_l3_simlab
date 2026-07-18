@@ -32,6 +32,12 @@ flowchart TB
     WSC[WebSocket client]
   end
 
+  subgraph ST["Streamlit dashboard (Python)"]
+    SUI[Top bar / panels / controls]
+    SREN[Matplotlib bird's-eye + charts]
+    SSVC[Engine service<br/>st.session_state]
+  end
+
   subgraph BE["Backend (FastAPI + asyncio)"]
     API[REST routes]
     WS[WebSocket /ws]
@@ -51,7 +57,28 @@ flowchart TB
   ENG --> SESS --> WS
   STORE --> TB & BEV & RP & BP
   WSC --> STORE
+
+  %% The Streamlit dashboard is an alternative front-end that drives the SAME
+  %% engine in-process (no HTTP/WebSocket hop).
+  SSVC -->|in-process| ENG
+  SUI --> SSVC --> SREN
 ```
+
+### Front-ends
+
+The platform ships **two interchangeable front-ends over one engine**:
+
+| Front-end | Stack | How it talks to the engine | Best for |
+|-----------|-------|----------------------------|----------|
+| **React dashboard** | React + TypeScript + Vite + Three-ready Canvas | REST + WebSocket to the FastAPI backend | Production-style, multi-client, real-time streaming |
+| **Streamlit dashboard** | Streamlit + Matplotlib | Drives `SimulationEngine` **in-process** (no server) | Quick demos, notebooks, single-user prototyping |
+
+Both reproduce the same dark automotive UI/UX (top status bar, left scenario/
+controls/fault panel, centre bird's-eye view, right telemetry stack, bottom
+event log / metrics) and expose the full control surface (scenarios, transport,
+automation, lane change, takeover, ACC set-points, fault injection, event
+triggers). Because the Streamlit app imports the engine directly, it needs no
+API server — it is the thinnest possible path from Python to the full simulator.
 
 ## Data flow (per simulation tick)
 

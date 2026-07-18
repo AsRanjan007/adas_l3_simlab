@@ -232,15 +232,18 @@ Full reference: [`docs/api.md`](docs/api.md). Interactive OpenAPI at `/docs`.
 
 ```bash
 cd backend
-python -m pytest                        # 64 unit + integration tests
+python -m pytest                        # 67 unit + integration tests
 python -m app.tools.run_all_scenarios   # headless scenario regression
+
+cd ../streamlit_app
+python -m pytest test_smoke.py          # Streamlit dashboard smoke test
 ```
 
 Tests cover vehicle dynamics, sensor noise, the Kalman filter & tracker, TTC,
 ACC, lane keeping, AEB, behaviour transitions, gap acceptance, the ODD manager,
-the takeover state machine, MRM, the safety supervisor, scenario parsing,
-metrics, the event logger and the REST/WebSocket API. All simulation is
-deterministic under a fixed seed.
+the takeover state machine, MRM, the safety supervisor, trajectory prediction,
+scenario parsing, metrics, the event logger, the REST/WebSocket API and the
+Streamlit dashboard. All simulation is deterministic under a fixed seed.
 
 ---
 
@@ -259,15 +262,17 @@ deterministic under a fixed seed.
 ## Project layout
 
 ```
-adas-l3-simulator/
+adas_l3_simlab/
 ├── backend/          FastAPI + simulation engine (Python)
 │   └── app/          api, core, simulation, vehicle, sensors, perception,
 │                     fusion, localization, planning, control, safety, odd,
 │                     driver_monitoring, scenarios, metrics, logging, tools
 ├── frontend/         React + TypeScript + Vite dashboard
+├── streamlit_app/    Streamlit dashboard (drives the engine in-process)
 ├── scenarios/        24 YAML scenarios
 ├── configs/          default.yaml tuning
 ├── docs/             architecture, API, scenario format, safety, integrations
+├── .streamlit/       Streamlit dark-theme config
 ├── docker-compose.yml
 └── Makefile
 ```
