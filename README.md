@@ -152,14 +152,28 @@ Driving*), press **▶**, and press **Activate L3**. Try **Heavy Rain** or **Los
 Markings** to force a takeover, and **Driver Ignore** to watch the minimum-risk
 stop.
 
+### Streamlit dashboard (alternative front-end)
+
+A second UI with the same dark automotive look that drives the engine
+**in-process** — no API server needed. Exposes all simulator functionality.
+
+```bash
+pip install -r streamlit_app/requirements.txt
+streamlit run streamlit_app/app.py
+# Dashboard at http://localhost:8501
+```
+
+See [`streamlit_app/README.md`](streamlit_app/README.md) for details.
+
 ---
 
 ## Docker
 
 ```bash
 docker compose up --build
-# Frontend: http://localhost:8080
-# Backend:  http://localhost:8000
+# React frontend:      http://localhost:8080
+# Streamlit dashboard: http://localhost:8501
+# Backend API/docs:    http://localhost:8000/docs
 ```
 
 Neither CARLA, ROS 2, SUMO nor a GPU is required to run the platform.

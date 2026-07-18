@@ -24,6 +24,22 @@ jobs:
       - name: Scenario regression (headless)
         run: python -m app.tools.run_all_scenarios
 
+  streamlit:
+    name: Streamlit dashboard (smoke test)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          pip install -r backend/requirements.txt
+          pip install -r streamlit_app/requirements.txt
+      - name: Smoke test (AppTest)
+        working-directory: streamlit_app
+        run: python -m pytest test_smoke.py -q
+
   frontend:
     name: Frontend (typecheck + build)
     runs-on: ubuntu-latest
